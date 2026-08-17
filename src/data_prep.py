@@ -25,3 +25,6 @@ def inspect_data(df: pd.DataFrame) -> None:
     percentages = df["Class"].value_counts(normalize=True) * 100
     for cls in counts.index:
         print(f"Class {cls}: {counts[cls]} ({percentages[cls]:.3f}%)")
+
+def clean_data(df: pd.DataFrame) -> pd.DataFrame:
+    return df.drop_duplicates().copy()
