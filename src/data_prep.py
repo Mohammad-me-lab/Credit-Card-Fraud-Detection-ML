@@ -1,3 +1,5 @@
+from typing import Tuple
+from sklearn.model_selection import train_test_split
 import pandas as pd
 
 def load_data(file_path: str) -> pd.DataFrame:
@@ -28,3 +30,9 @@ def inspect_data(df: pd.DataFrame) -> None:
 
 def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     return df.drop_duplicates().copy()
+
+def split_data(df: pd.DataFrame, target_col: str = 'Class', test_size: float = 0.2, random_state: int = 42) -> Tuple[
+    pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    x = df.drop(columns=[target_col])
+    y = df[target_col]
+    return train_test_split(x, y, test_size, random_state)
