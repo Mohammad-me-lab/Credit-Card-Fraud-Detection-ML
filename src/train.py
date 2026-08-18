@@ -39,3 +39,22 @@ def load_params() -> dict:
     with open(PARAMS_PATH, 'r', encoding='utf-8') as f:
         params = yaml.safe_load(f)
     return params
+
+# ============================================================
+# Pipeline creation
+# ============================================================
+
+def create_preprocessor(x: pd.DataFrame) -> ColumnTransformer:
+    """
+    Create leakage-safe preprocessing & transformations
+    :param x:
+    :return ColumnTransformer:
+    """
+    numeric_features = x.columns.tolist()
+    numeric_pipeline = Pipeline(steps=[
+        ('scaler', StandardScaler())
+    ])
+    transformer = ColumnTransformer(transformers=[
+        ('num', numeric_pipeline, numeric_features),
+    ], remainder='drop')
+    return transformer
