@@ -8,12 +8,17 @@ def load_data(file_path: str) -> pd.DataFrame:
 
 def inspect_data(df: pd.DataFrame) -> None:
     print("\n--- Data Overview ---")
-    print(f'Df sample:\n{df.head()}', end='\n\n')
+    print("First 5 rows:")
+    print(df.head())
     print(f'{'*' * 60}')
-    print(f'Df info:\n{df.info}', end='\n\n')
+
+    print(f'Df info:')
+    df.info()
     print(f'{'*' * 60}')
-    print(f'Shape: \n\t{df.shape}, '
-          f'\nDescriptive statistics:\n{df.describe()}')
+
+    print(f'Shape: \n{df.shape}')
+    print('Descriptive statistics:')
+    print(df.describe())
 
     print("\n--- Missing & Duplicate Values ---")
     print(f"Duplicates count: {df.duplicated().sum()}")
@@ -35,4 +40,13 @@ def split_data(df: pd.DataFrame, target_col: str = 'Class', test_size: float = 0
     pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     x = df.drop(columns=[target_col])
     y = df[target_col]
-    return train_test_split(x, y, test_size, random_state)
+    return train_test_split(x, y, test_size=test_size, random_state=random_state, stratify=y)
+
+def prepare_data(file_path: str = '../data/creditcard.csv') -> Tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    df = load_data(file_path)
+    inspect_data(df)
+    df_clean = clean_data(df)
+    return split_data(df_clean)
+
+if __name__ == "__main__":
+    prepare_data()
