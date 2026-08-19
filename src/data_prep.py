@@ -60,68 +60,42 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
 
 def split_data(df: pd.DataFrame,
                target_col: str,
-               train_size: float = 0.64,
-               val_size: float = 0.16,
+               train_size: float = 0.80,
                test_size: float = 0.20,
-               random_state: int = 42, ) -> Tuple[
+               random_state: int = 42) -> Tuple[
     pd.DataFrame,  # X_train
-    pd.DataFrame,  # X_val
     pd.DataFrame,  # X_test
     pd.Series,  # y_train
-    pd.Series,  # y_val
     pd.Series,  # y_test
 ]:
     """
-    Split dataset into train, validation, and test sets.
+    Split dataset into train and test sets.
 
     Default split:
-        Train      = 64%
-        Validation = 16%
+        Train      = 80%
         Test       = 20%
 
     Stratification is used to preserve the class distribution
     because the fraud class is highly imbalanced.
     """
-    total = train_size + val_size + test_size
+    total = train_size + test_size
     if total != 1:
         raise ValueError(
-            "train_size + val_size + test_size must equal 1.0"
+            "train_size + test_size must equal 1.0"
         )
     x = df.drop(columns=[target_col])
     y = df[target_col]
-    x_train_val, x_test, y_train_val, y_test = train_test_split(
+    return train_test_split(
         x, y, test_size=test_size, random_state=random_state, stratify=y)
-    # --------------------------------------------------
-    # Step 2: Split remaining 80% into
-    # 64% train and 16% validation
-    # --------------------------------------------------
-
-    # Validation must represent:
-    #
-    # 16 / (64 + 16) = 0.20
-    #
-    # of the remaining 80%.
-    val_ratio_within_train_val = (val_size / (train_size + val_size))
-
-    x_train, x_val, y_train, y_val = train_test_split(
-        x_train_val,
-        y_train_val,
-        test_size=val_ratio_within_train_val,
-        random_state=random_state,
-        stratify=y_train_val,
-    )
-
-    return x_train, x_val, x_test, y_train, y_val, y_test
 
 
 def prepare_data(file_path: str | Path,
                  target_col: str,
                  train_size: float = 0.64,
-                 val_size: float = 0.16,
                  test_size: float = 0.20,
                  random_state: int = 42, ) -> Tuple[
-    pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, pd.Series]:
+    pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     df = load_data(file_path)
     inspect_data(df, target_col)
     df_clean = clean_data(df)
-    return split_data(df_clean, target_col, train_size, val_size, test_size, random_state)
+    return split_data(df_clean, target_col, train_size, test_size, random_state)
