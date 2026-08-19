@@ -51,7 +51,11 @@ def inspect_data(df: pd.DataFrame, target_col: str) -> None:
 
 
 def clean_data(df: pd.DataFrame) -> pd.DataFrame:
-    return df.drop_duplicates().copy()
+    df_clean = df.drop_duplicates().copy()
+    if 'Time' in df_clean.columns:
+        df_clean['Hour'] = (df_clean['Time'] // 3600) % 24
+        df_clean = df_clean.drop(columns=['Time'])
+    return df_clean
 
 
 def split_data(df: pd.DataFrame,
