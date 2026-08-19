@@ -2,10 +2,12 @@ from pathlib import Path
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
+from sklearn.impute import IterativeImputer
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import OneClassSVM
 import xgboost as xgb
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, BayesianRidge
 from sklearn.metrics import (
     average_precision_score,
     classification_report,
@@ -17,11 +19,12 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import (
     GridSearchCV,
-    TimeSeriesSplit,
+    StratifiedKFold,
     TunedThresholdClassifierCV,
 )
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
+from xgboost import XGBClassifier
 from data_prep import prepare_data
 import yaml
 
@@ -31,7 +34,6 @@ PARAMS_PATH = PROJECT_PATH / "params.yaml"
 # ============================================================
 # Project paths
 # ============================================================
-
 def load_params() -> dict:
     """
         Load experiment configuration from params.yaml.
@@ -43,18 +45,108 @@ def load_params() -> dict:
 # ============================================================
 # Pipeline creation
 # ============================================================
-
-def create_preprocessor(x: pd.DataFrame) -> ColumnTransformer:
+def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int) -> Pipeline:
     """
     Create leakage-safe preprocessing & transformations
-    :param x:
-    :return ColumnTransformer:
     """
-    numeric_features = x.columns.tolist()
-    numeric_pipeline = Pipeline(steps=[
-        ('scaler', StandardScaler())
+    scale_cols = [col for col in ['Amount', 'Hour'] if col in x.columns]
+    scaler_transformer = ColumnTransformer(
+        transformers=[
+            'scale', StandardScaler(), scale_cols
+        ],
+        remainder='passthrough'
+    )
+    if not use_imputer:
+        return Pipeline(steps=[
+            'scaler', scaler_transformer
+        ])
+    imputer = IterativeImputer(estimator=BayesianRidge, max_iter=10, random_state=random_state)
+    imputer.set_output(transform='pandas')
+
+    return Pipeline(steps=[
+        ('imputer', imputer),
+        ('scaler', scaler_transformer),
     ])
-    transformer = ColumnTransformer(transformers=[
-        ('num', numeric_pipeline, numeric_features),
-    ], remainder='drop')
-    return transformer
+
+def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
+    """
+    build model pipeline and hyperparameters grids
+    """
+
+    preprocessor_with_imputer = create_preprocessor(x, use_imputer=True, random_state=params["random_seed"])
+    preprocessor = create_preprocessor(x, use_imputer=False, random_state=params["random_seed"])
+    model_params = params["model_params"]
+    random_state = params["project"]["random_seed"]
+    configs = {}
+
+    # --------------------------------------------------------
+    # 1. Logistic Regression
+    # --------------------------------------------------------
+    logistic_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor_with_imputer),
+            ('classifier', LogisticRegression(max_iter=1000, random_state=random_state)),
+        ])
+    configs['logistic_regression'] = {
+        'pipeline': logistic_pipeline,
+        'params': {
+            'classifier__c': model_params['logistic_regression']['C'],
+            'classifier__class_weight': model_params['logistic_regression']['class_weight'],
+        },
+    }
+
+    # --------------------------------------------------------
+    # 2. Decision Tree
+    # --------------------------------------------------------
+    dt_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor_with_imputer),
+            ('classifier', DecisionTreeClassifier(random_state=random_state)),
+        ]
+    )
+    configs['decision_tree'] = {
+        'pipeline': dt_pipeline,
+        'params': {
+            'classifier__max_depth': model_params['decision_tree']['max_depth'],
+            'classifier__min_sample_leaf': model_params['decision_tree']['min_sample_leaf'],
+            'classifier__class_weight': model_params['decision_tree']['class_weight'],
+        }
+    }
+
+    # --------------------------------------------------------
+    # 3. KNN (K-Nearest Neighbors)
+    # --------------------------------------------------------
+    knn_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor_with_imputer),
+            ('classifier', KNeighborsClassifier(n_jobs=1)),
+        ]
+    )
+    configs['knn'] = {
+        'pipeline': knn_pipeline,
+        'params': {
+            'classifier__n_neighbors': model_params['knn']['n_neighbors'],
+            'classifier__class_weight': model_params['knn']['class_weight'],
+            'classifier__metric': model_params['knn']['metric'],
+        }
+    }
+
+    # --------------------------------------------------------
+    # 4. XGBoost
+    # --------------------------------------------------------
+    xgb_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor),
+            ('classifier', XGBClassifier(random_state=random_state, n_jobs=1, eval_metric='logloss')),
+        ]
+    )
+    configs['xgboost'] = {
+        'pipeline': xgb_pipeline,
+        'params': {
+            'classifier__n_estimators': model_params['xgboost']['n_estimators'],
+            'classifier__max_depth': model_params['xgboost']['max_depth'],
+            'classifier__learning_rate': model_params['xgboost']['learning_rate'],
+            'classifier__scale_pos_weight': model_params['xgboost']['scale_pos_weight'],
+        }
+    }
+    return configs
