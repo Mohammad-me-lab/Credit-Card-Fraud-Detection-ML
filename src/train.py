@@ -198,16 +198,17 @@ def train_and_evaluate_models(
             with mlflow.start_run(run_name=model_name, nested=True) as child_run:
                 print(f"\n================ Training {model_name} ================")
 
-                search = tune_model(config, params, x_train, y_train)
-                mlflow.log_params(search.best_params_)
-                mlflow.log_metric("best_cv_pr_auc", search.best_score_)
-                search_result[model_name] = search
+                grid_search = tune_model(config, params, x_train, y_train)
+
+                mlflow.log_params(grid_search.best_params_)
+                mlflow.log_metric("best_cv_pr_auc", grid_search.best_score_)
+                search_result[model_name] = grid_search
     return search_result
 
 # ============================================================
 # Hyperparameter tuning
 # ============================================================
-def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> GridSearchCV:
+def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> Tuple:
     cv = StratifiedKFold(
         n_splits=params['data']['n_splits'],
         shuffle=True,
@@ -222,4 +223,4 @@ def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> Gri
         refit=True,
     )
     grid_search.fit(x_train, y_train)
-    return grid_search
+    return grid_search.best_estimator_, grid_search.best_score_, grid_search.best_params_
