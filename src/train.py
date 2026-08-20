@@ -1,7 +1,11 @@
 from pathlib import Path
+
+import mlflow
 import pandas as pd
+from pandas import DataFrame, Series
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier, IsolationForest
+from sklearn.experimental import enable_iterative_imputer
 from sklearn.impute import IterativeImputer
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
@@ -68,6 +72,9 @@ def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int) -
         ('scaler', scaler_transformer),
     ])
 
+# ============================================================
+# Model Pipelines & Param Grids Builder
+# ============================================================
 def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     """
     build model pipeline and hyperparameters grids
@@ -150,3 +157,69 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
         }
     }
     return configs
+
+# ============================================================
+# MLflow
+# ============================================================
+def setup_mlflow(params: dict) -> None:
+    """
+    Configure MLflow tracking.
+    """
+    mlflow.set_tracking_uri(params["project"]["tracking_uri"])
+    mlflow.set_experiment(params["project"]["experiment_name"])
+
+# ============================================================
+# Model Pipelines & Param Grids Builder
+# ============================================================
+def train_and_evaluate_models(
+        x_train: pd.DataFrame,
+        y_train: pd.Series,
+        params: dict,
+) -> dict:
+    """
+        Main loop that trains, tunes thresholds, logs everything to MLflow,
+        and identifies the best overall model.
+    """
+    setup_mlflow(params)
+    configs = create_model_configs(x_train, params)
+
+    search_result = {}
+
+    # Parent run for entire DVC
+    with mlflow.start_run(run_name='dvc_pipeline_execution') as parent_run:
+        mlflow.log_params({
+            'test_size': params['data']['test_size'],
+            'cv_splits': params['data']['n_splits'],
+            'random_state': params['project']['random_state'],
+            'target_column': params['data']['target_column'],
+        })
+
+        for model_name, config in configs.items():
+            with mlflow.start_run(run_name=model_name, nested=True) as child_run:
+                print(f"\n================ Training {model_name} ================")
+
+                search = tune_model(config, params, x_train, y_train)
+                mlflow.log_params(search.best_params_)
+                mlflow.log_metric("best_cv_pr_auc", search.best_score_)
+                search_result[model_name] = search
+    return search_result
+
+# ============================================================
+# Hyperparameter tuning
+# ============================================================
+def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> GridSearchCV:
+    cv = StratifiedKFold(
+        n_splits=params['data']['n_splits'],
+        shuffle=True,
+        random_state=params['project']['random_state'],
+    )
+    grid_search = GridSearchCV(
+        estimator=params['pipeline'],
+        param_grid=config['params'],
+        cv=cv,
+        scoring=params['training']['scoring'],
+        n_jobs=1,
+        refit=True,
+    )
+    grid_search.fit(x_train, y_train)
+    return grid_search
