@@ -251,6 +251,9 @@ def tune_threshold(best_estimator, threshold_scoring: str, thresholds: int, cv: 
     tuned.fit(x_train, y_train)
     return tuned
 
+# ============================================================
+# Evaluate model
+# ============================================================
 def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
     """
          Evaluate final model on Test(Unseen) data
