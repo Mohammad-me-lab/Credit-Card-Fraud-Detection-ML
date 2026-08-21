@@ -198,15 +198,16 @@ def train_and_evaluate_models(params: dict):
         best_overall_threshold = 0.5
 
         for model_name, config in create_model_configs(x_train, params).items():
-            with mlflow.start_run(run_name=model_name, nested=True) as child_run:
                 print(f"\n================ Training {model_name} ================")
 
-                best_estimator, best_score, best_params = tune_model(config, params, x_train, y_train)
+                best_estimator, best_cv_score, best_params = tune_model(config, params, x_train, y_train)
                 final_estimator = tune_threshold(
                     best_estimator,
                     params['threshold']['scoring'],
                     params['threshold']['candidate'], 3, x_train, y_train)
+
                 metrics = evaluate_model(final_estimator, x_test, y_test)
+                log_to_mlflow(model_name, final_estimator, best_cv_score, best_params, metrics)
 
 # ============================================================
 # Hyperparameter tuning
@@ -270,3 +271,18 @@ def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
         'test_recall': recall_score(y_test, y_pred)
     }
     return metrics
+
+# ============================================================
+# Log to MLFlow
+# ============================================================
+def log_to_mlflow(model_name: str, best_model, best_cv_score: float, best_params: dict, metrics: dict):
+    with mlflow.start_run(run_name=model_name, nested=True) as child_run:
+        mlflow.log_params(best_params)
+        mlflow.log_param('model_type', model_name)
+        mlflow.log_param('optimal_threshold', metrics['optimal_threshold'])
+        mlflow.log_metric('best_cv_pr_auc', best_cv_score)
+
+        for metric_name, metric_value in metrics.items():
+            mlflow.log_metric(metric_name, metric_value)
+        mlflow.sklearn.log_model(best_model, artifact_path='best_model')
+
