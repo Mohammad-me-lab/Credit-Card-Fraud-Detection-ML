@@ -42,7 +42,7 @@ PARAMS_PATH = PROJECT_PATH / "params.yaml"
 # ============================================================
 def load_params() -> dict:
     """
-        Load experiment configuration from params.yaml.
+    Load experiment configuration from params.yaml.
     """
     with open(PARAMS_PATH, 'r', encoding='utf-8') as f:
         params = yaml.safe_load(f)
@@ -178,8 +178,8 @@ def setup_mlflow(params: dict) -> None:
 # ============================================================
 def train_and_evaluate_models(params: dict):
     """
-        Main loop that trains, tunes thresholds, logs everything to MLflow,
-        and identifies the best overall model.
+    Main loop that trains, tunes thresholds, logs everything to MLflow,
+    and identifies the best overall model.
     """
     x_train, x_test, y_train, y_test = split_data(target_col=params['data']['target_col'])
     setup_mlflow(params)
@@ -198,16 +198,25 @@ def train_and_evaluate_models(params: dict):
         best_overall_threshold = 0.5
 
         for model_name, config in create_model_configs(x_train, params).items():
-                print(f"\n================ Training {model_name} ================")
+            print(f"\n================ Training {model_name} ================")
 
-                best_estimator, best_cv_score, best_params = tune_model(config, params, x_train, y_train)
-                final_estimator = tune_threshold(
-                    best_estimator,
-                    params['threshold']['scoring'],
-                    params['threshold']['candidate'], 3, x_train, y_train)
+            best_estimator, best_cv_score, best_params = tune_model(config, params, x_train, y_train)
+            final_estimator = tune_threshold(
+                best_estimator,
+                params['threshold']['scoring'],
+                params['threshold']['candidate'], 3, x_train, y_train)
 
-                metrics = evaluate_model(final_estimator, x_test, y_test)
-                log_to_mlflow(model_name, final_estimator, best_cv_score, best_params, metrics)
+            metrics = evaluate_model(final_estimator, x_test, y_test)
+            log_to_mlflow(model_name, final_estimator, best_cv_score, best_params, metrics)
+
+            if metrics['test_pr_auc'] > best_overall_score:
+                best_overall_score = best_cv_score
+                best_overall_model = final_estimator
+                best_overall_model_name = model_name
+                best_overall_threshold = final_estimator.best_threshold_
+
+        mlflow.set_tag("best_model_name", best_overall_model_name)
+        mlflow.set_tag("best_model_test_pr_auc", str(best_overall_score))
 
 # ============================================================
 # Hyperparameter tuning
@@ -257,7 +266,7 @@ def tune_threshold(best_estimator, threshold_scoring: str, thresholds: int, cv: 
 # ============================================================
 def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
     """
-         Evaluate final model on Test(Unseen) data
+    Evaluate final model on Test(Unseen) data
     """
     y_pred = best_model.predict(x_test, y_test)
     y_pred_proba = best_model.predict_proba(y_pred)[:, 1]
