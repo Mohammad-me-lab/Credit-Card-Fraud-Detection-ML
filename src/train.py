@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Tuple
 
 import mlflow
 import pandas as pd
@@ -29,11 +30,12 @@ from sklearn.model_selection import (
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
-from data_prep import prepare_data
+from data_prep import prepare_data, split_data
 import yaml
 
 PROJECT_PATH = Path(__file__).resolve().parent.parent
 PARAMS_PATH = PROJECT_PATH / "params.yaml"
+
 
 # ============================================================
 # Project paths
@@ -45,6 +47,7 @@ def load_params() -> dict:
     with open(PARAMS_PATH, 'r', encoding='utf-8') as f:
         params = yaml.safe_load(f)
     return params
+
 
 # ============================================================
 # Pipeline creation
@@ -71,6 +74,7 @@ def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int) -
         ('imputer', imputer),
         ('scaler', scaler_transformer),
     ])
+
 
 # ============================================================
 # Model Pipelines & Param Grids Builder
@@ -158,6 +162,7 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     }
     return configs
 
+
 # ============================================================
 # MLflow
 # ============================================================
@@ -171,19 +176,13 @@ def setup_mlflow(params: dict) -> None:
 # ============================================================
 # Model Pipelines & Param Grids Builder
 # ============================================================
-def train_and_evaluate_models(
-        x_train: pd.DataFrame,
-        y_train: pd.Series,
-        params: dict,
-) -> dict:
+def train_and_evaluate_models(params: dict):
     """
         Main loop that trains, tunes thresholds, logs everything to MLflow,
         and identifies the best overall model.
     """
+    x_train, x_test, y_train, y_test = split_data(target_col=params['data']['target_col'])
     setup_mlflow(params)
-    configs = create_model_configs(x_train, params)
-
-    search_result = {}
 
     # Parent run for entire DVC
     with mlflow.start_run(run_name='dvc_pipeline_execution') as parent_run:
@@ -193,17 +192,21 @@ def train_and_evaluate_models(
             'random_state': params['project']['random_state'],
             'target_column': params['data']['target_column'],
         })
+        best_overall_score = -1
+        best_overall_model = None
+        best_overall_model_name = ""
+        best_overall_threshold = 0.5
 
-        for model_name, config in configs.items():
+        for model_name, config in create_model_configs(x_train, params).items():
             with mlflow.start_run(run_name=model_name, nested=True) as child_run:
                 print(f"\n================ Training {model_name} ================")
 
-                grid_search = tune_model(config, params, x_train, y_train)
-
-                mlflow.log_params(grid_search.best_params_)
-                mlflow.log_metric("best_cv_pr_auc", grid_search.best_score_)
-                search_result[model_name] = grid_search
-    return search_result
+                best_estimator, best_score, best_params = tune_model(config, params, x_train, y_train)
+                final_estimator = tune_threshold(
+                    best_estimator,
+                    params['threshold']['scoring'],
+                    params['threshold']['candidate'], 3, x_train, y_train)
+                metrics = evaluate_model(final_estimator, x_test, y_test)
 
 # ============================================================
 # Hyperparameter tuning
@@ -224,3 +227,43 @@ def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> Tup
     )
     grid_search.fit(x_train, y_train)
     return grid_search.best_estimator_, grid_search.best_score_, grid_search.best_params_
+
+# ============================================================
+# Threshold tuning
+# ============================================================
+def tune_threshold(best_estimator, threshold_scoring: str, thresholds: int, cv: int, x_train, y_train):
+    """
+        Tune the classification decision threshold.
+
+        Important:
+        We do NOT tune threshold on the test set.
+
+        TunedThresholdClassifierCV uses internal CV
+    """
+    tuned = TunedThresholdClassifierCV(
+        estimator=best_estimator,
+        scoring=threshold_scoring,
+        cv=cv,
+        thresholds=thresholds,
+        refit=True,
+        n_jobs=1
+    )
+    tuned.fit(x_train, y_train)
+    return tuned
+
+def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
+    """
+         Evaluate final model on Test(Unseen) data
+    """
+    y_pred = best_model.predict(x_test, y_test)
+    y_pred_proba = best_model.predict_proba(y_pred)[:, 1]
+
+    metrics = {
+        'optimal_threshold': best_model.best_threshold_,
+        'test_pr_auc': average_precision_score(y_test, y_pred_proba),
+        'test_roc_auc': roc_auc_score(y_test, y_pred_proba),
+        'test_f1': f1_score(y_test, y_pred),
+        'test_precision': precision_score(y_test, y_pred),
+        'test_recall': recall_score(y_test, y_pred)
+    }
+    return metrics
