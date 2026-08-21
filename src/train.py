@@ -272,7 +272,6 @@ def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
     y_pred_proba = best_model.predict_proba(y_pred)[:, 1]
 
     metrics = {
-        'optimal_threshold': best_model.best_threshold_,
         'test_pr_auc': average_precision_score(y_test, y_pred_proba),
         'test_roc_auc': roc_auc_score(y_test, y_pred_proba),
         'test_f1': f1_score(y_test, y_pred),
