@@ -200,7 +200,7 @@ def train_and_evaluate_models(params: dict):
         for model_name, config in create_model_configs(x_train, params).items():
             print(f"\n================ Training {model_name} ================")
 
-            best_estimator, best_cv_score, best_params = tune_model(config, params, x_train, y_train)
+            best_estimator, best_cv_score, best_params = tune_hyperparameters(config, params, x_train, y_train)
             final_estimator = tune_threshold(
                 best_estimator,
                 params['threshold']['scoring'],
@@ -221,7 +221,7 @@ def train_and_evaluate_models(params: dict):
 # ============================================================
 # Hyperparameter tuning
 # ============================================================
-def tune_model(config, params: dict, x_train: DataFrame, y_train: Series) -> Tuple:
+def tune_hyperparameters(config, params: dict, x_train: DataFrame, y_train: Series) -> Tuple:
     cv = StratifiedKFold(
         n_splits=params['data']['n_splits'],
         shuffle=True,
