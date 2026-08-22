@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Tuple
 
+import joblib
 import mlflow
 import pandas as pd
 from pandas import DataFrame, Series
@@ -30,12 +31,11 @@ from sklearn.model_selection import (
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
-from data_prep import prepare_data, split_data
+from data_prep import prepare_data
 import yaml
 
 PROJECT_PATH = Path(__file__).resolve().parent.parent
 PARAMS_PATH = PROJECT_PATH / "params.yaml"
-
 
 # ============================================================
 # Project paths
@@ -47,7 +47,6 @@ def load_params() -> dict:
     with open(PARAMS_PATH, 'r', encoding='utf-8') as f:
         params = yaml.safe_load(f)
     return params
-
 
 # ============================================================
 # Pipeline creation
@@ -74,7 +73,6 @@ def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int) -
         ('imputer', imputer),
         ('scaler', scaler_transformer),
     ])
-
 
 # ============================================================
 # Model Pipelines & Param Grids Builder
@@ -162,7 +160,6 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     }
     return configs
 
-
 # ============================================================
 # MLflow
 # ============================================================
@@ -176,12 +173,12 @@ def setup_mlflow(params: dict) -> None:
 # ============================================================
 # Model Pipelines & Param Grids Builder
 # ============================================================
-def train_and_evaluate_models(params: dict):
+def train_and_evaluate_models(params: dict, file_path: str):
     """
     Main loop that trains, tunes thresholds, logs everything to MLflow,
     and identifies the best overall model.
     """
-    x_train, x_test, y_train, y_test = split_data(target_col=params['data']['target_col'])
+    x_train, x_test, y_train, y_test = prepare_data(file_path=file_path, target_col=params['data']['target_col'])
     setup_mlflow(params)
 
     # Parent run for entire DVC
@@ -204,13 +201,39 @@ def train_and_evaluate_models(params: dict):
             final_estimator = tune_threshold(
                 best_estimator,
                 params['threshold']['scoring'],
-                params['threshold']['candidate'], 3, x_train, y_train)
+                params['threshold']['candidate'], params['cv']['threshold'], x_train, y_train)
 
             metrics = evaluate_model(final_estimator, x_test, y_test)
             log_to_mlflow(model_name, final_estimator, best_cv_score, best_params, metrics)
+            test_pr_auc = metrics['test_pr_auc']
 
-            if metrics['test_pr_auc'] > best_overall_score:
-                best_overall_score = best_cv_score
+            gap = abs(test_pr_auc - best_cv_score)
+            penalty = 0.0
+            model_status = 'HEALTHY'
+            robust_score = test_pr_auc
+            max_allowed_gap = params['model_selection']['max_allowed_gap']
+            penalty_multiplier = params['model_selection']['penalty_multiplier']
+
+            if gap > params['model_selection']['critical_gap_threshold']:
+                model_status = 'REJECTED DUE TO OVERFITTING'
+                mlflow.set_tag("model_status", model_status)
+                robust_score = -1.0
+                print(f"⚠️ CRITICAL WARNING: Model {model_name} has a huge generalization gap ({gap:.4f})!")
+
+            # Robust score calc: Subtract a penalty from the test pr auc
+            # if there is a gap with the best cv score, to prevent the selection of an overfitted model.
+            # By applying a penalty, we lower the model in the ranking
+            elif gap > max_allowed_gap:
+                model_status = "PENALIZED"
+                penalty = (gap - max_allowed_gap) * penalty_multiplier
+                robust_score = test_pr_auc - penalty
+                mlflow.set_tag("model_status", model_status)
+
+            else:
+                mlflow.set_tag("model_status", model_status)
+
+            if robust_score > best_overall_score:
+                best_overall_score = robust_score
                 best_overall_model = final_estimator
                 best_overall_model_name = model_name
                 best_overall_threshold = final_estimator.best_threshold_
