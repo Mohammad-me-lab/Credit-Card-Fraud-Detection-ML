@@ -6,13 +6,9 @@ import mlflow
 import pandas as pd
 from pandas import DataFrame, Series
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier, IsolationForest
-from sklearn.experimental import enable_iterative_imputer
 from sklearn.impute import IterativeImputer
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.svm import OneClassSVM
-import xgboost as xgb
 from sklearn.linear_model import LogisticRegression, BayesianRidge
 from sklearn.metrics import (
     average_precision_score,
@@ -327,3 +323,9 @@ def save_artifact(model, model_name: str, output_dir : str | Path, file_name : s
     joblib.dump(model, file_path)
     mlflow.log_artifact(local_path=str(file_path))
     print(f"\n💾 Best model ({model_name}) saved to: {file_path}")
+
+if __name__ == "__main__":
+    data_path = 'data/creditcard.csv'
+    params = load_params()
+    if Path(data_path).exists():
+        train_and_evaluate_models(params, data_path)
