@@ -84,11 +84,11 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     build model pipeline and hyperparameters grids
     """
 
-    preprocessor_with_imputer = create_preprocessor(x, use_imputer=True, random_state=params["random_seed"])
-    preprocessor = create_preprocessor(x, use_imputer=False, random_state=params["random_seed"])
     model_params = params["model_params"]
-    random_state = params["project"]["random_seed"]
+    random_state = params["data"]["random_seed"]
     configs = {}
+    preprocessor_with_imputer = create_preprocessor(x, use_imputer=True, random_state=random_state)
+    preprocessor = create_preprocessor(x, use_imputer=False, random_state=random_state)
 
     # --------------------------------------------------------
     # 1. Logistic Regression
