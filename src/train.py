@@ -317,3 +317,13 @@ def log_to_mlflow(model_name: str, best_model, best_cv_score: float, best_params
             mlflow.log_metric(metric_name, metric_value)
         mlflow.sklearn.log_model(best_model, artifact_path='best_model')
 
+# ============================================================
+# Save artifact
+# ============================================================
+def save_artifact(model, model_name: str, output_dir : str | Path, file_name : str = 'best_model.pkl'):
+    output_path = Path(file_path=output_dir, file_name=file_name)
+    output_path.mkdir(parents=True, exist_ok=True)
+    file_path = output_path / file_name
+    joblib.dump(model, file_path)
+    mlflow.log_artifact(local_path=str(file_path))
+    print(f"\n💾 Best model ({model_name}) saved to: {file_path}")
