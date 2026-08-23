@@ -7,6 +7,7 @@ import pandas as pd
 from pandas import DataFrame, Series
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import IterativeImputer
+from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.linear_model import LogisticRegression, BayesianRidge
@@ -148,6 +149,24 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
             'classifier__max_depth': model_params['xgboost']['max_depth'],
             'classifier__learning_rate': model_params['xgboost']['learning_rate'],
             'classifier__scale_pos_weight': model_params['xgboost']['scale_pos_weight'],
+        }
+    }
+
+    # --------------------------------------------------------
+    # 5. MLP
+    # --------------------------------------------------------
+    mlp_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor),
+            ('classifier', MLPClassifier(max_iter=500, early_stopping=True, n_iter_no_change=20, random_state=random_state)),
+        ]
+    )
+    configs['mlp'] = {
+        'pipeline': mlp_pipeline,
+        'params': {
+            'classifier__hidden_layer_sizes': model_params['mlp']['hidden_layer_sizes'],
+            'classifier__alpha': model_params['mlp']['alpha'],
+            'classifier__learning_rate_init': model_params['mlp']['learning_rate_init'],
         }
     }
     return configs
