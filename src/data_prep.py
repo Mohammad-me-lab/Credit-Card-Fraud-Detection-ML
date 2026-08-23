@@ -91,7 +91,7 @@ def split_data(df: pd.DataFrame,
 
 def prepare_data(file_path: str | Path,
                  target_col: str,
-                 train_size: float = 0.64,
+                 train_size: float = 0.80,
                  test_size: float = 0.20,
                  random_state: int = 42, ) -> Tuple[
     pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
