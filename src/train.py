@@ -12,7 +12,6 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.linear_model import LogisticRegression, BayesianRidge
 from sklearn.metrics import (
     average_precision_score,
-    classification_report,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -30,17 +29,14 @@ from xgboost import XGBClassifier
 from data_prep import prepare_data
 import yaml
 
-PROJECT_PATH = Path(__file__).resolve().parent.parent
-PARAMS_PATH = PROJECT_PATH / "params.yaml"
-
 # ============================================================
 # Project paths
 # ============================================================
-def load_params() -> dict:
+def load_params(params_path: str) -> dict:
     """
     Load experiment configuration from params.yaml.
     """
-    with open(PARAMS_PATH, 'r', encoding='utf-8') as f:
+    with open(params_path, 'r', encoding='utf-8') as f:
         params = yaml.safe_load(f)
     return params
 
@@ -325,7 +321,10 @@ def save_artifact(model, model_name: str, output_dir : str | Path, file_name : s
     print(f"\n💾 Best model ({model_name}) saved to: {file_path}")
 
 if __name__ == "__main__":
+    project_path = Path(__file__).resolve().parent.parent
+    params_path = project_path / "params.yaml"
     data_path = 'data/creditcard.csv'
-    params = load_params()
+    params = load_params(str(params_path))
+
     if Path(data_path).exists():
         train_and_evaluate_models(params, data_path)
