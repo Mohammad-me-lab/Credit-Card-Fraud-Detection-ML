@@ -44,7 +44,7 @@ def load_params(params_path: str) -> dict:
 # ============================================================
 # Pipeline creation
 # ============================================================
-def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int,) -> Pipeline:
+def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, use_scaler: bool = True) -> Pipeline:
     """
     Build a leakage-safe ColumnTransformer.
 
@@ -67,16 +67,17 @@ def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int,) 
             )
         ))
 
-    steps.append((
-        "scaler",
-        ColumnTransformer(
-            transformers=[
-                ("scaler", StandardScaler(), scale_cols)
-            ],
-            remainder="passthrough",
-            verbose_feature_names_out=False
-        )
-    ))
+    if use_scaler:
+        steps.append((
+            "scaler",
+            ColumnTransformer(
+                transformers=[
+                    ("scaler", StandardScaler(), scale_cols)
+                ],
+                remainder="passthrough",
+                verbose_feature_names_out=False
+            )
+        ))
 
     return Pipeline(steps)
 
@@ -91,8 +92,8 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     model_params = params["model_params"]
     random_state = params["data"]["random_seed"]
     configs = {}
-    preprocessor_with_imputer = create_preprocessor(x, use_imputer=True, random_state=random_state)
-    preprocessor = create_preprocessor(x, use_imputer=False, random_state=random_state)
+    preprocessor_with_imputer = create_preprocessor(x, random_state=random_state, use_imputer=True)
+    preprocessor = create_preprocessor(x, random_state=random_state, use_imputer=False)
 
     # --------------------------------------------------------
     # 1. Logistic Regression
@@ -197,7 +198,7 @@ def setup_mlflow(params: dict) -> None:
 # ============================================================
 # Model Pipelines & Param Grids Builder
 # ============================================================
-def train_and_evaluate_models(params: dict, file_path: str):
+def train_and_evaluate_models(params: dict, file_path: str, artifact_path: str):
     """
     Main loop that trains, tunes thresholds, logs everything to MLflow,
     and identifies the best overall model.
@@ -263,7 +264,7 @@ def train_and_evaluate_models(params: dict, file_path: str):
 
         mlflow.set_tag("best_model_name", best_overall_model_name)
         mlflow.set_tag("best_model_test_pr_auc", str(best_overall_score))
-        save_artifact(best_overall_model, best_overall_model_name, )
+        save_artifact(best_overall_model, best_overall_model_name, artifact_path)
 
 # ============================================================
 # Hyperparameter tuning
@@ -356,7 +357,8 @@ if __name__ == "__main__":
     project_path = Path(__file__).resolve().parent.parent
     params_path = project_path / "params.yaml"
     data_path = 'data/creditcard.csv'
+    artifact_path = 'models'
     params = load_params(str(params_path))
 
     if Path(data_path).exists():
-        train_and_evaluate_models(params, data_path)
+        train_and_evaluate_models(params, data_path, artifact_path)
