@@ -44,28 +44,41 @@ def load_params(params_path: str) -> dict:
 # ============================================================
 # Pipeline creation
 # ============================================================
-def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int) -> Pipeline:
+def create_preprocessor(x: pd.DataFrame, use_imputer: bool, random_state: int,) -> Pipeline:
     """
-    Create leakage-safe preprocessing & transformations
-    """
-    scale_cols = [col for col in ['Amount', 'Hour'] if col in x.columns]
-    scaler_transformer = ColumnTransformer(
-        transformers=[
-            'scale', StandardScaler(), scale_cols
-        ],
-        remainder='passthrough'
-    )
-    if not use_imputer:
-        return Pipeline(steps=[
-            'scaler', scaler_transformer
-        ])
-    imputer = IterativeImputer(estimator=BayesianRidge, max_iter=10, random_state=random_state)
-    imputer.set_output(transform='pandas')
+    Build a leakage-safe ColumnTransformer.
 
-    return Pipeline(steps=[
-        ('imputer', imputer),
-        ('scaler', scaler_transformer),
-    ])
+    - Scales 'Amount' and 'Hour' (if present in X).
+    - If `use_imputer`, applies IterativeImputer (BayesianRidge, max_iter=10)
+      before scaling on the same columns.
+    - All other columns pass through unchanged.
+    """
+    scale_cols = [c for c in ["Amount", "Hour"] if c in x.columns]
+
+    steps = []
+
+    if use_imputer:
+        steps.append((
+            "imputer",
+            IterativeImputer(
+                estimator=BayesianRidge(),
+                max_iter=10,
+                random_state=random_state
+            )
+        ))
+
+    steps.append((
+        "scaler",
+        ColumnTransformer(
+            transformers=[
+                ("scaler", StandardScaler(), scale_cols)
+            ],
+            remainder="passthrough",
+            verbose_feature_names_out=False
+        )
+    ))
+
+    return Pipeline(steps)
 
 # ============================================================
 # Model Pipelines & Param Grids Builder
@@ -219,7 +232,6 @@ def train_and_evaluate_models(params: dict, file_path: str):
             test_pr_auc = metrics['test_pr_auc']
 
             gap = abs(test_pr_auc - best_cv_score)
-            penalty = 0.0
             model_status = 'HEALTHY'
             robust_score = test_pr_auc
             max_allowed_gap = params['model_selection']['max_allowed_gap']
@@ -251,6 +263,7 @@ def train_and_evaluate_models(params: dict, file_path: str):
 
         mlflow.set_tag("best_model_name", best_overall_model_name)
         mlflow.set_tag("best_model_test_pr_auc", str(best_overall_score))
+        save_artifact(best_overall_model, best_overall_model_name, )
 
 # ============================================================
 # Hyperparameter tuning
