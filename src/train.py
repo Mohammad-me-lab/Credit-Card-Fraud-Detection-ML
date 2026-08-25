@@ -137,7 +137,7 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
         'pipeline': knn_pipeline,
         'params': {
             'classifier__n_neighbors': models['knn']['n_neighbors'],
-            'classifier__class_weight': models['knn']['class_weight'],
+            'classifier__weights': models['knn']['weights'],
             'classifier__metric': models['knn']['metric'],
         }
     }
