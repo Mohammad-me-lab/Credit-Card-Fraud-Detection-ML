@@ -1,0 +1,94 @@
+model_selection:
+  max_allowed_gap: 0.05
+  penalty_multiplier: 2.0
+  critical_gap_threshold: 0.15
+
+data:
+  target_column: Class
+  test_size: 0.20
+  random_state: 42
+
+cv:
+  splits: 5
+  threshold: 3
+
+training:
+  scoring:
+    precision: precision
+    recall: recall
+    f1: f1
+    average_precision: average_precision
+  refit: average_precision
+
+threshold:
+  scoring: f1
+  candidates: 100
+
+models:
+  logistic_regression:
+    C:
+      - 0.01
+      - 0.1
+      - 1.0
+      - 10.0
+    class_weight:
+      - null
+      - balanced
+
+  decision_tree:
+    max_depth:
+      - null
+      - 2
+      - 5
+      - 20
+    min_samples_leaf:
+      - 1
+      - 2
+      - 5
+    class_weight:
+      - null
+      - balanced
+
+  knn:
+    n_neighbors:
+      - 1
+      - 5
+      - 20
+    weights:
+      - distance
+      - uniform
+    metric:
+      - euclidean
+      - manhattan
+
+  xgboost:
+    n_estimators:
+      - 100
+      - 200
+    max_depth:
+      - 3
+      - 6
+    learning_rate:
+      - 0.01
+      - 0.1
+    scale_pos_weight:
+      - 1
+      - 584
+
+  mlp:
+    hidden_layer_sizes:
+      - [50]
+      - [100]
+      - [50, 50]
+    alpha:
+      - 0.0001
+      - 0.001
+      - 0.01
+    learning_rate_init:
+      - 0.001
+      - 0.01
+
+
+mlflow:
+  tracking_uri: sqlite:///mlflow.db
+  experiment_name: credit-card-fraud-detection
