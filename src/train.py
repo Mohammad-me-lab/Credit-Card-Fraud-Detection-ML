@@ -1,4 +1,6 @@
 from pathlib import Path
+
+import bentoml
 import joblib
 import mlflow
 import pandas as pd
@@ -32,9 +34,7 @@ from xgboost import XGBClassifier
 from data_prep import prepare_data
 import yaml
 
-# ============================================================
-# Project paths
-# ============================================================
+
 def load_params(params_path: str) -> dict:
     """
     Load experiment configuration from params.yaml.
@@ -43,9 +43,6 @@ def load_params(params_path: str) -> dict:
         params = yaml.safe_load(f)
     return params
 
-# ============================================================
-# Pipeline creation
-# ============================================================
 def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, use_scaler: bool = True) -> Pipeline:
     """
     Build a leakage-safe ColumnTransformer.
@@ -61,10 +58,10 @@ def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, u
 
     if use_imputer:
         imputer = IterativeImputer(
-                estimator=BayesianRidge(),
-                max_iter=10,
-                random_state=random_state
-            )
+            estimator=BayesianRidge(),
+            max_iter=10,
+            random_state=random_state
+        )
         imputer.set_output(transform='pandas')
         steps.append((
             "imputer", imputer
@@ -84,9 +81,6 @@ def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, u
 
     return Pipeline(steps)
 
-# ============================================================
-# Model Pipelines & Param Grids Builder
-# ============================================================
 def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     """
     build model pipeline and hyperparameters grids
@@ -116,80 +110,77 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
     # --------------------------------------------------------
     # 2. Decision Tree
     # --------------------------------------------------------
-    # dt_pipeline = Pipeline(
-    #     steps=[
-    #         ('preprocessor', preprocessor_with_imputer),
-    #         ('classifier', DecisionTreeClassifier(random_state=random_state)),
-    #     ]
-    # )
-    # configs['decision_tree'] = {
-    #     'pipeline': dt_pipeline,
-    #     'params': {
-    #         'classifier__max_depth': models['decision_tree']['max_depth'],
-    #         'classifier__min_sample_leaf': models['decision_tree']['min_sample_leaf'],
-    #         'classifier__class_weight': models['decision_tree']['class_weight'],
-    #     }
-    # }
+    dt_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor_with_imputer),
+            ('classifier', DecisionTreeClassifier(random_state=random_state)),
+        ]
+    )
+    configs['decision_tree'] = {
+        'pipeline': dt_pipeline,
+        'params': {
+            'classifier__max_depth': models['decision_tree']['max_depth'],
+            'classifier__min_sample_leaf': models['decision_tree']['min_sample_leaf'],
+            'classifier__class_weight': models['decision_tree']['class_weight'],
+        }
+    }
 
     # --------------------------------------------------------
     # 3. KNN (K-Nearest Neighbors)
     # --------------------------------------------------------
-    # knn_pipeline = Pipeline(
-    #     steps=[
-    #         ('preprocessor', preprocessor_with_imputer),
-    #         ('classifier', KNeighborsClassifier(n_jobs=1)),
-    #     ]
-    # )
-    # configs['knn'] = {
-    #     'pipeline': knn_pipeline,
-    #     'params': {
-    #         'classifier__n_neighbors': models['knn']['n_neighbors'],
-    #         'classifier__class_weight': models['knn']['class_weight'],
-    #         'classifier__metric': models['knn']['metric'],
-    #     }
-    # }
+    knn_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor_with_imputer),
+            ('classifier', KNeighborsClassifier(n_jobs=1)),
+        ]
+    )
+    configs['knn'] = {
+        'pipeline': knn_pipeline,
+        'params': {
+            'classifier__n_neighbors': models['knn']['n_neighbors'],
+            'classifier__class_weight': models['knn']['class_weight'],
+            'classifier__metric': models['knn']['metric'],
+        }
+    }
 
     # --------------------------------------------------------
     # 4. XGBoost
     # --------------------------------------------------------
-    # xgb_pipeline = Pipeline(
-    #     steps=[
-    #         ('preprocessor', preprocessor),
-    #         ('classifier', XGBClassifier(random_state=random_state, n_jobs=1, eval_metric='logloss')),
-    #     ]
-    # )
-    # configs['xgboost'] = {
-    #     'pipeline': xgb_pipeline,
-    #     'params': {
-    #         'classifier__n_estimators': models['xgboost']['n_estimators'],
-    #         'classifier__max_depth': models['xgboost']['max_depth'],
-    #         'classifier__learning_rate': models['xgboost']['learning_rate'],
-    #         'classifier__scale_pos_weight': models['xgboost']['scale_pos_weight'],
-    #     }
-    # }
+    xgb_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor),
+            ('classifier', XGBClassifier(random_state=random_state, n_jobs=1, eval_metric='logloss')),
+        ]
+    )
+    configs['xgboost'] = {
+        'pipeline': xgb_pipeline,
+        'params': {
+            'classifier__n_estimators': models['xgboost']['n_estimators'],
+            'classifier__max_depth': models['xgboost']['max_depth'],
+            'classifier__learning_rate': models['xgboost']['learning_rate'],
+            'classifier__scale_pos_weight': models['xgboost']['scale_pos_weight'],
+        }
+    }
 
     # --------------------------------------------------------
     # 5. MLP
     # --------------------------------------------------------
-    # mlp_pipeline = Pipeline(
-    #     steps=[
-    #         ('preprocessor', preprocessor),
-    #         ('classifier', MLPClassifier(max_iter=500, early_stopping=True, n_iter_no_change=20, random_state=random_state)),
-    #     ]
-    # )
-    # configs['mlp'] = {
-    #     'pipeline': mlp_pipeline,
-    #     'params': {
-    #         'classifier__hidden_layer_sizes': models['mlp']['hidden_layer_sizes'],
-    #         'classifier__alpha': models['mlp']['alpha'],
-    #         'classifier__learning_rate_init': models['mlp']['learning_rate_init'],
-    #     }
-    # }
+    mlp_pipeline = Pipeline(
+        steps=[
+            ('preprocessor', preprocessor),
+            ('classifier', MLPClassifier(max_iter=500, early_stopping=True, n_iter_no_change=20, random_state=random_state)),
+        ]
+    )
+    configs['mlp'] = {
+        'pipeline': mlp_pipeline,
+        'params': {
+            'classifier__hidden_layer_sizes': models['mlp']['hidden_layer_sizes'],
+            'classifier__alpha': models['mlp']['alpha'],
+            'classifier__learning_rate_init': models['mlp']['learning_rate_init'],
+        }
+    }
     return configs
 
-# ============================================================
-# MLflow
-# ============================================================
 def setup_mlflow(params: dict, project_path: Path) -> None:
     """
     Configure MLflow tracking.
@@ -208,20 +199,17 @@ def setup_mlflow(params: dict, project_path: Path) -> None:
         client.create_experiment(name=experiment_name, artifact_location=f"file:///{artifact_path}")
     mlflow.set_experiment(experiment_name)
 
-# ============================================================
-# Model Pipelines & Param Grids Builder
-# ============================================================
-def train_and_evaluate_models(params: dict, project_path: Path,
-                              x_train: pd.DataFrame, x_test: pd.DataFrame, y_train: pd.Series, y_test: pd.Series):
-    """
-    Main loop that trains, tunes thresholds, logs everything to MLflow,
-    and identifies the best overall model.
-    """
+def train_and_evaluate_models(params: dict,
+                              project_path: Path,
+                              x_train: pd.DataFrame,
+                              x_test: pd.DataFrame,
+                              y_train: pd.Series,
+                              y_test: pd.Series):
+    """Main orchestrator: trains all candidate models, picks the most robust."""
     print("\n" + "=" * 70)
     print("Training & Evaluate")
     print("=" * 70)
 
-    # Parent run for entire DVC
     with mlflow.start_run(run_name='dvc_pipeline_execution') as parent_run:
         mlflow.log_params({
             'test_size': params['data']['test_size'],
@@ -229,68 +217,129 @@ def train_and_evaluate_models(params: dict, project_path: Path,
             'random_state': params['data']['random_state'],
             'target_column': params['data']['target_column'],
         })
+
         best_overall_score = -1
         best_overall_model = None
         best_overall_model_name = ""
 
         for model_name, config in create_model_configs(x_train, params).items():
-            print(f"\n================ Training {model_name} ================")
+            name, estimator, robust_score = process_model(model_name,
+                                                          config,
+                                                          params,
+                                                          project_path,
+                                                          x_train, x_test, y_train, y_test
+                                                          )
+            best_overall_model_name, best_overall_model, best_overall_score = update_best_model(name,
+                                                                                                estimator,
+                                                                                                robust_score,
+                                                                                                best_overall_model_name,
+                                                                                                best_overall_model,
+                                                                                                best_overall_score)
 
-            search = tune_hyperparameters(config, params, x_train, y_train)
-            best_cv_score, best_params, cv_results = search.best_score_, search.best_params_, search.cv_results_
-            final_estimator = tune_threshold(search.best_estimator_, params, x_train, y_train)
+        finalize_best_model(best_overall_model_name, best_overall_model,
+                            best_overall_score, project_path)
 
-            cv_results = pd.DataFrame(
-                search.cv_results_
-            )
-            cv_results_path = project_path / 'reports' / f'{model_name}_cv_results.csv'
-            cv_results.to_csv(cv_results_path, index=False)
+def save_cv_results(model_name, project_path: Path, cv_results: dict) -> Path:
+    """Persists CV results as CSV and returns the file path."""
+    cv_results_df = pd.DataFrame(
+        cv_results
+    )
+    cv_results_path = project_path / 'reports' / f'{model_name}_cv_results.csv'
+    cv_results_df.to_csv(cv_results_path, index=False)
+    return cv_results_path
 
-            metrics = evaluate_model(final_estimator, x_test, y_test)
-            metrics['optimal_threshold'] = final_estimator.best_threshold_
+def train_single_model(config: dict, model_name: str, params: dict, project_path: Path, x_train: DataFrame,
+                       y_train: Series) -> tuple[TunedThresholdClassifierCV, float, dict, Path]:
+    """
+    Tunes hyperparameters and threshold for a single model.
+    Returns (final_estimator, best_cv_score, best_params, cv_results_path).
+    """
+    search = tune_hyperparameters(config, params, x_train, y_train)
+    best_cv_score = search.best_score_
+    best_params = search.best_params_
+    best_estimator = tune_threshold(search.best_estimator_, params, x_train, y_train)
 
-            log_to_mlflow(model_name, final_estimator, best_cv_score, best_params, cv_results_path, metrics)
-            test_pr_auc = metrics['test_pr_auc']
+    cv_results_path = save_cv_results(model_name, project_path, search.cv_results_)
+    return best_estimator, best_cv_score, best_params, cv_results_path,
 
-            gap = abs(test_pr_auc - best_cv_score)
-            model_status = 'HEALTHY'
-            robust_score = test_pr_auc
-            max_allowed_gap = params['model_selection']['max_allowed_gap']
-            penalty_multiplier = params['model_selection']['penalty_multiplier']
+def compute_robust_score(test_pr_auc: float, best_cv_score: float,
+                         params: dict) -> tuple:
+    """
+    Computes the generalization gap, model status and robust score.
+    Returns (status, robust_score, gap).
+    """
+    gap = abs(test_pr_auc - best_cv_score)
+    max_allowed_gap = params['model_selection']['max_allowed_gap']
+    critical_gap = params['model_selection']['critical_gap_threshold']
+    penalty_multiplier = params['model_selection']['penalty_multiplier']
 
-            if gap > params['model_selection']['critical_gap_threshold']:
-                model_status = 'REJECTED DUE TO OVERFITTING'
-                mlflow.set_tag("model_status", model_status)
-                robust_score = -1.0
-                print(f"⚠️ CRITICAL WARNING: Model {model_name} has a huge generalization gap ({gap:.4f})!")
+    if gap > critical_gap:
+        return 'REJECTED DUE TO OVERFITTING', -1.0, gap
 
-            # Robust score calc: Subtract a penalty from the test pr auc
-            # if there is a gap with the best cv score, to prevent the selection of an overfitted model.
-            # By applying a penalty, we lower the model in the ranking
-            elif gap > max_allowed_gap:
-                model_status = "PENALIZED"
-                penalty = (gap - max_allowed_gap) * penalty_multiplier
-                robust_score = test_pr_auc - penalty
-                mlflow.set_tag("model_status", model_status)
-                print(f"⚠️ WARNING: Gap is {gap:.4f}. Applying penalty. Robust Score: {robust_score:.4f}")
+    if gap > max_allowed_gap:
+        penalty = (gap - max_allowed_gap) * penalty_multiplier
+        return 'PENALIZED', test_pr_auc - penalty, gap
 
-            else:
-                mlflow.set_tag("model_status", model_status)
-                print(f"✅ Healthy model. Gap is acceptable ({gap:.4f}).")
+    return 'HEALTHY', test_pr_auc, gap
 
-            if robust_score > best_overall_score:
-                best_overall_score = robust_score
-                best_overall_model = final_estimator
-                best_overall_model_name = model_name
+def log_model_status(model_status: str, gap: float, robust_score: float,
+                     model_name: str) -> None:
+    """Tags the run with model status and prints a status message."""
 
-        mlflow.set_tag("best_model_name", best_overall_model_name)
-        mlflow.set_tag("best_model_test_pr_auc", str(best_overall_score))
-        save_artifact(best_overall_model, best_overall_model_name, project_path)
+    mlflow.set_tag("model_status", model_status)
+    if model_status == 'REJECTED DUE TO OVERFITTING':
+        print(f"⚠️ CRITICAL WARNING: Model {model_name} has a huge generalization gap ({gap:.4f})!")
 
-# ============================================================
-# Hyperparameter tuning
-# ============================================================
+    elif model_status == 'PENALIZED':
+        print(f"⚠️ WARNING: Gap is {gap:.4f}. Applying penalty. Robust Score: {robust_score:.4f}")
+
+    else:
+        print(f"✅ Healthy model. Gap is acceptable ({gap:.4f}).")
+
+def process_model(model_name: str,
+                  config: dict,
+                  params: dict,
+                  project_path: Path,
+                  x_train: pd.DataFrame,
+                  x_test: pd.DataFrame,
+                  y_train: pd.Series,
+                  y_test: pd.Series) -> tuple[str, TunedThresholdClassifierCV, float]:
+    print(f"\n================ Training {model_name} ================")
+
+    best_estimator, best_cv_score, best_params, cv_results_path = train_single_model(config,
+                                                                                     model_name,
+                                                                                     params,
+                                                                                     project_path,
+                                                                                     x_train,
+                                                                                     y_train)
+    metrics = evaluate_model(best_estimator, x_test, y_test)
+    metrics['optimal_threshold'] = best_estimator.best_threshold_
+
+    log_to_mlflow(model_name, best_estimator, best_cv_score, best_params, cv_results_path, metrics)
+    status, robust_score, gap = compute_robust_score(
+        metrics['test_pr_auc'], best_cv_score, params
+    )
+    log_model_status(status, gap, robust_score, model_name)
+    return model_name, best_estimator, robust_score
+
+def update_best_model(model_name, estimator, robust_score,
+                      current_best_name, current_best_model, current_best_score):
+    """Returns updated best-model fields if the new candidate is better."""
+    if robust_score > current_best_score:
+        return model_name, estimator, robust_score
+    return current_best_name, current_best_model, current_best_score
+
+def finalize_best_model(best_model_name: str, best_model, best_score: float,
+                        project_path: Path) -> None:
+    """Logs best-model tags to MLflow and saves the artifact."""
+    mlflow.set_tag("best_model_name", best_model_name)
+    mlflow.set_tag("best_model_test_pr_auc", str(best_score))
+    save_artifact(best_model, best_model_name, project_path)
+
 def tune_hyperparameters(config, params: dict, x_train: DataFrame, y_train: Series) -> GridSearchCV:
+    """
+    Tunes hyperparameters using GridSearchCV with Stratified K-Fold cross-validation.
+    """
     cv = StratifiedKFold(
         n_splits=params['cv']['splits'],
         random_state=params['data']['random_state'],
@@ -307,9 +356,6 @@ def tune_hyperparameters(config, params: dict, x_train: DataFrame, y_train: Seri
     grid_search.fit(x_train, y_train)
     return grid_search
 
-# ============================================================
-# Threshold tuning
-# ============================================================
 def tune_threshold(best_estimator, params: dict, x_train: pd.DataFrame, y_train: pd.Series):
     """
         Tune the classification decision threshold.
@@ -330,10 +376,7 @@ def tune_threshold(best_estimator, params: dict, x_train: pd.DataFrame, y_train:
     tuned.fit(x_train, y_train)
     return tuned
 
-# ============================================================
-# Evaluate model
-# ============================================================
-def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
+def evaluate_model(best_model, x_test: pd.DataFrame, y_test: pd.Series) -> dict:
     """
     Evaluate final model on Test(Unseen) data
     """
@@ -349,26 +392,26 @@ def evaluate_model(best_model, x_test: pd.DataFrame, y_test:pd.Series) -> dict:
     }
     return metrics
 
-# ============================================================
-# Log to MLFlow
-# ============================================================
 def log_to_mlflow(model_name: str, best_model, best_cv_score: float,
                   best_params: dict, cv_results_path: Path, metrics: dict):
+    """
+    Logs model parameters, metrics, artifacts, and the model itself to a nested MLflow run.
+    """
     with mlflow.start_run(run_name=model_name, nested=True) as child_run:
         mlflow.log_params(best_params)
         mlflow.log_param('model_type', model_name)
         mlflow.log_param('optimal_threshold', metrics['optimal_threshold'])
         mlflow.log_metric('best_cv_pr_auc', best_cv_score)
         mlflow.log_artifact(str(cv_results_path))
-        log_model(best_model, 'best_model')
 
+        log_model(best_model, 'best_model')
         for metric_name, metric_value in metrics.items():
             mlflow.log_metric(metric_name, metric_value)
 
-# ============================================================
-# Log Model
-# ============================================================
 def log_model(model, log_name: str):
+    """
+    Logs a scikit-learn model to MLflow with predefined trusted types for skops serialization
+    """
     # List of allowed types to fix skops error
     trusted_types = [
         'numpy.dtype',
@@ -377,14 +420,23 @@ def log_model(model, log_name: str):
         'sklearn.metrics._scorer._CurveScorer',
         'sklearn.metrics._scorer._Scorer',
         'sklearn.utils._metadata_requests.MetadataRequest',
-        'sklearn.utils._metadata_requests.MethodMetadataRequest'
+        'sklearn.utils._metadata_requests.MethodMetadataRequest',
+        # --- Types related to XGBoost ---
+        'xgboost.core.Booster',
+        'xgboost.sklearn.XGBClassifier',
+        # --- Types related to KNN ---
+        'sklearn.neighbors._classification.KNeighborsClassifier',
+        # --- Types related to Decision Tree ---
+        'sklearn.tree._classes.DecisionTreeClassifier',
+        # --- Types related to MLP (Neural Network) ---
+        'sklearn.neural_network._multilayer_perceptron.MLPClassifier',
     ]
     mlflow.sklearn.log_model(model, name=log_name, skops_trusted_types=trusted_types)
 
-# ============================================================
-# Save artifact
-# ============================================================
-def save_artifact(model, model_name: str, project_path : Path, file_name : str = 'best_model.pkl'):
+def save_artifact(model, model_name: str, project_path: Path, file_name: str = 'best_model.pkl'):
+    """
+    Saves the best model locally as a .pkl file and logs it to MLflow
+    """
     output_dir_path = project_path / 'models'
     output_dir_path.mkdir(parents=True, exist_ok=True)
     file_path = output_dir_path / file_name
@@ -402,5 +454,6 @@ if __name__ == "__main__":
         params = load_params(str(params_path))
         setup_mlflow(params, project_path)
 
-        x_train, x_test, y_train, y_test = prepare_data(file_path=str(data_path), target_col=params['data']['target_column'])
+        x_train, x_test, y_train, y_test = prepare_data(file_path=str(data_path),
+                                                        target_col=params['data']['target_column'])
         train_and_evaluate_models(params, project_path, x_train, x_test, y_train, y_test)
