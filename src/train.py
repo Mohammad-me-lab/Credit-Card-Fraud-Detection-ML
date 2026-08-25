@@ -119,7 +119,7 @@ def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
         'pipeline': dt_pipeline,
         'params': {
             'classifier__max_depth': models['decision_tree']['max_depth'],
-            'classifier__min_sample_leaf': models['decision_tree']['min_sample_leaf'],
+            'classifier__min_samples_leaf': models['decision_tree']['min_samples_leaf'],
             'classifier__class_weight': models['decision_tree']['class_weight'],
         }
     }
