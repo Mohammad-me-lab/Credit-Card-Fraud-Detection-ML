@@ -1,0 +1,22 @@
+stages:
+
+  train:
+    cmd: python src/train.py
+
+    deps:
+      - src/train.py
+      - src/data_prep.py
+      - data/creditcard.csv
+
+    params:
+      - data
+      - cv
+      - training
+      - threshold
+      - model_selection
+      - models
+      - mlflow
+
+    outs:
+      - models/best_model.pkl
+      - reports
