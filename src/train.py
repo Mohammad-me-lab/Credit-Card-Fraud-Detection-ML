@@ -78,7 +78,6 @@ def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, u
                 verbose_feature_names_out=False
             )
         ))
-    save_bento_model()
     return Pipeline(steps)
 
 def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
