@@ -1,0 +1,13 @@
+service: "src.predict:svc"
+labels:
+  owner: "ml-team"
+  project: "credit-card-fraud-detection"
+include:
+  - "src/predict.py"
+  - "models/*"
+python:
+  packages:
+    - scikit-learn
+    - pandas
+    - numpy
+    - joblib

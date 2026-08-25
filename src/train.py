@@ -78,7 +78,7 @@ def create_preprocessor(x: pd.DataFrame, random_state: int, use_imputer: bool, u
                 verbose_feature_names_out=False
             )
         ))
-
+    save_bento_model()
     return Pipeline(steps)
 
 def create_model_configs(x: pd.DataFrame, params: dict) -> dict:
@@ -329,12 +329,27 @@ def update_best_model(model_name, estimator, robust_score,
         return model_name, estimator, robust_score
     return current_best_name, current_best_model, current_best_score
 
+def save_bento_model(model):
+    """
+    Saves the model to the BentoML local model store.
+    """
+    saved_model = bentoml.sklearn.save_model(
+        "best_model",
+        model,
+        metadata={
+            "description": "Best model from DVC pipeline"
+        }
+    )
+    print(f"\n📦 Model saved to BentoML store: {saved_model.tag}")
+    return saved_model.tag
+
 def finalize_best_model(best_model_name: str, best_model, best_score: float,
                         project_path: Path) -> None:
     """Logs best-model tags to MLflow and saves the artifact."""
     mlflow.set_tag("best_model_name", best_model_name)
     mlflow.set_tag("best_model_test_pr_auc", str(best_score))
     save_artifact(best_model, best_model_name, project_path)
+    save_bento_model(best_model)
 
 def tune_hyperparameters(config, params: dict, x_train: DataFrame, y_train: Series) -> GridSearchCV:
     """
