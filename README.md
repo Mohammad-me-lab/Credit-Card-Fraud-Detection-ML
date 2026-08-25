@@ -161,7 +161,7 @@ pip install -r requirements.txt
 Training
 
 Run the training pipeline:
-```
+```commandline
 python src/train.py
 ```
 The training process performs:
@@ -178,8 +178,22 @@ The training process performs:
 Prediction
 
 Start the BentoML service:
-```
+```commandline
 bentoml serve src/predict.py
+```
+
+MLflow UI
+
+MLflow is used to track experiments, model parameters, metrics, and artifacts.
+
+After training, start the MLflow UI with:
+
+```bash
+mlflow ui
+```
+Then open the following address in your browser:
+```commandline
+http://127.0.0.1:5000
 ```
 Then send a transaction as JSON to the prediction endpoint.
 ```
